@@ -3,6 +3,7 @@
 
 #include "Neo_HttpTypes.h"
 #include "Neo_CameraTypes.h"
+#include "Neo_NetworkTypes.h"
 
 typedef struct {
     Neo_StatusType (*capture)(Neo_FrameType *frame);
@@ -22,6 +23,9 @@ typedef struct {
     Neo_StatusType (*select_profile)(const char *name);
     Neo_StatusType (*photo)(Neo_FrameType *frame);
     Neo_StatusType (*profile_json)(char *text, uint32 capacity, uint32 *length);
+    Neo_StatusType (*network_json)(char *text, uint32 capacity, uint32 *length);
+    Neo_StatusType (*join_network)(const char *ssid, const char *password);
+    Neo_StatusType (*forget_network)(void);
 } Rte_SupervisorPortsType;
 
 Neo_StatusType Rte_Init(const Neo_HttpPortsType *application,
@@ -37,6 +41,10 @@ Neo_StatusType Rte_CameraNext(uint64 after_sequence, uint32 timeout_ms, Neo_Fram
 Neo_StatusType Rte_CameraPhoto(Neo_FrameType *frame);
 Neo_StatusType Rte_CameraRequestProfile(Neo_ProfileIdType profile);
 Neo_StatusType Rte_CameraStats(Neo_PipelineStatsType *stats);
+/* Home network services of the Wi-Fi stack, for the supervisor. */
+Neo_StatusType Rte_NetworkStatus(Neo_NetworkStatusType *status);
+Neo_StatusType Rte_NetworkJoin(const char *ssid, const char *password);
+Neo_StatusType Rte_NetworkForget(void);
 Neo_StatusType Rte_DeviceCapture(Neo_FrameType *frame);
 Neo_StatusType Rte_DeviceRelease(Neo_BufferTokenType token);
 Neo_StatusType Rte_DeviceInfo(Neo_CameraInfoType *info);
@@ -44,6 +52,10 @@ Neo_StatusType Rte_DeviceNext(uint64 after_sequence, uint32 timeout_ms, Neo_Fram
 Neo_StatusType Rte_SelectProfile(const char *name);
 Neo_StatusType Rte_Photo(Neo_FrameType *frame);
 Neo_StatusType Rte_ProfileJson(char *text, uint32 capacity, uint32 *length);
+/* Home network requests of the user interface, routed to the supervisor. */
+Neo_StatusType Rte_NetworkJson(char *text, uint32 capacity, uint32 *length);
+Neo_StatusType Rte_JoinNetwork(const char *ssid, const char *password);
+Neo_StatusType Rte_ForgetNetwork(void);
 void Rte_DiagInit(const Neo_CameraInfoType *info);
 void Rte_DiagCaptured(const Neo_FrameType *frame);
 void Rte_DiagFailed(void);

@@ -29,6 +29,9 @@ Specification of Rte
    * - 2026-11-22
      - 1.0
      - Initial specification of the manifest-selected implementation.
+   * - 2026-12-20
+     - 1.1
+     - Home network wiring (``NEOCAM-SWS-Rte-003``), allocated from ``SRS_NeoCam_00003``, ``-00005``, ``-00006`` and ``-00007`` in ``NEOCAM-SRS-HomeNetwork``. Three new HTTP ports, three new supervisor ports and three services toward the Wi-Fi stack.
 
 .. contents:: Contents
    :local:
@@ -37,7 +40,7 @@ Specification of Rte
 1 Introduction and functional overview
 --------------------------------------
 
-Rte is the hand-written runtime wiring for NeoCam. It connects HTTP, application, and device adapters using typed function pointers and exposes camera-service forwarding and diagnostic locking.
+Rte is the hand-written runtime wiring for NeoCam. It connects HTTP, application, and device adapters using typed function pointers and exposes camera-service forwarding and diagnostic locking. It also connects the application to the home network services of the Wi-Fi stack, so that the application never includes a Wi-Fi header.
 
 2 Acronyms and abbreviations
 ----------------------------
@@ -66,6 +69,7 @@ Rte is the hand-written runtime wiring for NeoCam. It connects HTTP, application
 * Use configured ports only during the initialized lifetime. Composition quiesces callers before deinitialization.
 * Diagnostic callers must pair entry and exit on the same task.
 * Buffer ownership is defined by the provider and carried through forwarding.
+* The home network services are called from the HTTP server task. The Wi-Fi stack serializes them.
 
 5 Dependencies and file structure
 ---------------------------------
@@ -81,6 +85,8 @@ Rte is the hand-written runtime wiring for NeoCam. It connects HTTP, application
      - Provides camera information.
    * - `CamPipe <https://neotech-vietnam.github.io/CamPipe/specification.html>`__
      - Provides frame, profile, photo and statistics services.
+   * - WifiStack
+     - Provides the home network join, forget and status services (``WifiMgr.h``).
    * - `EbOs <https://neotech-vietnam.github.io/EbOs/specification.html>`__
      - Manages the diagnostic mutex.
    * - `LocalTime <https://neotech-vietnam.github.io/LocalTime/specification.html>`__
@@ -109,6 +115,11 @@ Rte is the hand-written runtime wiring for NeoCam. It connects HTTP, application
      - :ref:`Provider forwarding and diagnostic access <sws-rte-forwarding>`
      - ``application`` host case in ``test/test_application.c``. and `Rte.c <https://github.com/NeoTech-vietnam/Rte/blob/f535640c1cf1e598fd610c8068a54c25cd2b42c6/Rte.c>`__
 
+   * - ``NEOCAM-SWS-Rte-003``
+     - Route home network requests from the HTTP ports to the supervisor, and from the supervisor to the Wi-Fi stack, converting between the shared network types and the Wi-Fi stack types and leaving no passphrase on the stack. Allocated from ``SRS_NeoCam_00003``, ``-00005``, ``-00006``, ``-00007``.
+     - :ref:`Home network forwarding <sws-rte-network>`
+     - ``application`` host case in ``test/test_application.c``.
+
 7 Functional specification
 --------------------------
 
@@ -125,6 +136,15 @@ Provider forwarding and diagnostic access
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The device, camera and supervisor wrappers forward to either configured callbacks or BSW service functions. Diagnostic notification wrappers check for a bound callback. Application diagnostics explicitly lock and unlock around shared state access.
+
+.. _sws-rte-network:
+
+Home network forwarding
+~~~~~~~~~~~~~~~~~~~~~~~
+
+The HTTP port table gains ``network``, ``join_network`` and ``forget_network``. The application binds them to ``Rte_NetworkJson``, ``Rte_JoinNetwork`` and ``Rte_ForgetNetwork``, which call the supervisor ports ``network_json``, ``join_network`` and ``forget_network``. ``Rte_Init`` rejects a table that lacks any of the six callbacks.
+
+The supervisor reaches the Wi-Fi stack through three services. ``Rte_NetworkStatus`` clears the output, calls ``WifiMgr_GetStationStatus`` and maps state, failure cause, name and address to ``Neo_NetworkStatusType``; an unknown state maps to "not configured" and an unknown cause to "other". ``Rte_NetworkJoin`` copies the name and passphrase into a ``WifiMgr_CredentialsType``, returns ``NEO_E_PARAM`` without calling the Wi-Fi stack when either does not fit, calls ``WifiMgr_JoinNetwork`` and wipes the structure in every case. ``Rte_NetworkForget`` calls ``WifiMgr_ForgetNetwork``. Build-time assertions keep the name and passphrase lengths of the two type sets equal.
 
 Error classification
 ~~~~~~~~~~~~~~~~~~~~
@@ -182,9 +202,9 @@ Port table types
    * - Kind
      - Function-pointer structure
    * - Representation / range
-     - ``select_profile``, ``photo``, ``profile_json``.
+     - ``select_profile``, ``photo``, ``profile_json``, ``network_json``, ``join_network``, ``forget_network``.
    * - Description
-     - Profile and photo services.
+     - Profile, photo and home network services.
    * - Available via
      - ``Rte.h``
 
@@ -847,12 +867,43 @@ Supervisor and diagnostic ports
    * - Available via
      - ``Rte.h``
 
+Home network services
+~~~~~~~~~~~~~~~~~~~~~
+
+All six services are synchronous and available via ``Rte.h``. The first three forward to the supervisor and return ``NEO_E_NOT_READY`` when it is not connected. The last three call the Wi-Fi stack and return ``NEO_E_NOT_READY`` before ``Rte_Init``.
+
+.. list-table:: Home network services
+   :header-rows: 1
+
+   * - Service
+     - Return value
+     - Description
+   * - ``Neo_StatusType Rte_NetworkJson(char *text, uint32 capacity, uint32 *length)``
+     - The supervisor result.
+     - Home network status as JSON text for the user interface.
+   * - ``Neo_StatusType Rte_JoinNetwork(const char *ssid, const char *password)``
+     - The supervisor result.
+     - Request of the user interface to join a home network. Both strings are only valid during the call.
+   * - ``Neo_StatusType Rte_ForgetNetwork(void)``
+     - The supervisor result.
+     - Request of the user interface to forget the home network.
+   * - ``Neo_StatusType Rte_NetworkStatus(Neo_NetworkStatusType *status)``
+     - ``NEO_OK``, ``NEO_E_PARAM`` for a null pointer, or the Wi-Fi stack result.
+     - Link state, failure cause, name and IPv4 address. Cleared on failure.
+   * - ``Neo_StatusType Rte_NetworkJoin(const char *ssid, const char *password)``
+     - ``NEO_OK``, ``NEO_E_PARAM`` for a null pointer or a text that does not fit, or the Wi-Fi stack result.
+     - Stores the network and starts joining it. Returns before the link is up.
+   * - ``Neo_StatusType Rte_NetworkForget(void)``
+     - ``NEO_OK`` or the Wi-Fi stack result.
+     - Erases the stored network and returns to the camera's own network only.
+
 9 Sequence diagrams
 -------------------
 
 #. Composition passes the application, device, diagnostics and supervisor tables to Rte_Init.
 #. HttpSrv receives the adapter table. Calls travel from its handlers or workers through Rte into the configured application callbacks.
 #. The camera application reaches BSW services through the camera wrappers. Shutdown quiesces HttpSrv before disconnecting the tables.
+#. Home network setup: HttpSrv calls the ``join_network`` port, which reaches CamHmi's binding ``Rte_JoinNetwork``, the supervisor callback ``CamSupv_JoinNetwork``, ``Rte_NetworkJoin`` and finally ``WifiMgr_JoinNetwork``. Status requests take the same path through ``Rte_NetworkJson``, ``CamSupv_NetworkJson``, ``Rte_NetworkStatus`` and ``WifiMgr_GetStationStatus``.
 
 10 Configuration specification
 ------------------------------
