@@ -31,7 +31,7 @@ Specification of Rte
      - Initial specification of the manifest-selected implementation.
    * - 2026-12-20
      - 1.1
-     - External network wiring (``NEOCAM-SWS-Rte-003``), allocated from ``SRS_NeoCam_00003``, ``-00005``, ``-00006`` and ``-00007`` in ``NEOCAM-SRS-ExternalNetwork``. Three new HTTP ports, three new supervisor ports and three services toward the Wi-Fi stack. Each new or changed function, type and setting carries a ``TRACE[...]`` comment with its requirement IDs, and each test case has an ID.
+     - External network wiring (``NEOCAM-SWS-Rte-003``), allocated from ``SRS_NeoCam_00003``, ``-00005``, ``-00006``, ``-00007`` and ``-00010`` in ``NEOCAM-SRS-ExternalNetwork``. Three new HTTP ports, three new supervisor ports and three services toward the Wi-Fi stack. Each new or changed function, type and setting carries a ``TRACE[...]`` comment with its requirement IDs, and each test case has an ID.
 
 .. contents:: Contents
    :local:
@@ -116,7 +116,7 @@ Rte is the hand-written runtime wiring for NeoCam. It connects HTTP, application
      - ``application`` host case in ``test/test_application.c``. and `Rte.c <https://github.com/NeoTech-vietnam/Rte/blob/f535640c1cf1e598fd610c8068a54c25cd2b42c6/Rte.c>`__
 
    * - ``NEOCAM-SWS-Rte-003``
-     - Route external network requests from the HTTP ports to the supervisor, and from the supervisor to the Wi-Fi stack, converting between the shared network types and the Wi-Fi stack types and leaving no passphrase on the stack. Allocated from ``SRS_NeoCam_00003``, ``-00005``, ``-00006``, ``-00007``.
+     - Route external network requests from the HTTP ports to the supervisor, and from the supervisor to the Wi-Fi stack, converting between the shared network types and the Wi-Fi stack types and leaving no passphrase on the stack. A failure of the Wi-Fi stack is returned unchanged. Allocated from ``SRS_NeoCam_00003``, ``-00005``, ``-00006``, ``-00007``, ``-00010``.
      - :ref:`External network forwarding <sws-rte-network>`
      - ``application`` host case in ``test/test_application.c`` of neocam_csw, cases ``TC_NeoCam_NET_001`` and ``-005`` to ``-010``.
 
